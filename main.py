@@ -1,47 +1,50 @@
-from typing import List
-
-from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
 load_dotenv()
+
+from langchain_ollama import ChatOllama
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain.agents import create_agent
 from langchain.tools import tool
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+from tavily import TavilyClient
 from langchain_tavily import TavilySearch
 
+from typing import List
+from pydantic import BaseModel, Field
 
 class Source(BaseModel):
-    """Schema for a source used by the agent"""
-
-    url: str = Field(description="The URL of the source")
-
-
+    """The sources used by agent to answer the question."""
+    url: str = Field(description="The URL of the source.")
 class AgentResponse(BaseModel):
-    """Schema for agent response with answer and sources"""
+    """The response from the agent."""
+    answer: str = Field(description="The answer to the question.")
+    sources: List[Source] = Field(description="The sources used by the agent to answer the question.")
 
-    answer: str = Field(description="Thr agent's answer to the query")
-    sources: List[Source] = Field(
-        default_factory=list, description="List of sources used to generate the answer"
-    )
+tavily_client = TavilyClient()
 
-
-llm = ChatOpenAI(model="gpt-6.2-sol")
-tools = [TavilySearch()]
-agent = create_agent(model=llm, tools=tools, response_format=AgentResponse)
+def search(query: str) -> str:
+    """
+    Tool that searches the web for a given query and returns the results.
+    Args:
+        query (str): The search query.
+    Returns:
+        str: The search results.
+    """
+    print(f"Searching for: {query}")
+    return tavily_client.search(query=query)
 
 
 def main():
     print("Hello from langchain-course!")
-    result = agent.invoke(
-        {
-            "messages": HumanMessage(
-                content="search for 3 job postings for an ai engineer using langchain in the bay area on linkedin and list their details?"
-            )
-        }
-    )
-    print(result)
 
+    llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash", temperature=0)
+    # tools = [TavilySearch()]
+    tools = [search]
+    agent = create_agent(model=llm, tools=tools, response_format=AgentResponse)
+
+    response = agent.invoke({"messages":[HumanMessage(content="Search for the latest news on AI")]})
+    print(response)
 
 if __name__ == "__main__":
     main()
